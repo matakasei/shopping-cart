@@ -43,6 +43,35 @@ describe('App integration flows', () => {
 
     await user.click(screen.getByRole('button', { name: '元に戻す' }));
     expect(screen.getByText('テストヘッドホン')).toBeInTheDocument();
+
+    // キーボード矢印キーでタブを切り替えられる
+    const cartTab = screen.getByRole('tab', { name: /現在のカート/ });
+    cartTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: /比較表/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('clamps percentage points at 100% max when adding an item', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /URLなしで手動入力する/ }));
+    await user.type(screen.getByLabelText(/商品名/), 'クランプ確認商品');
+    await user.type(screen.getByLabelText(/本体価格/), '5000');
+    await user.click(screen.getByRole('button', { name: '%' }));
+
+    const pointsInput = screen.getByLabelText('ポイント');
+    await user.clear(pointsInput);
+    await user.type(pointsInput, '150'); // 100% にクランプ -> プレビューは 5,000pt
+    expect(screen.getByText(/= 5,000pt/)).toBeInTheDocument();
+
+    // max="100" 内の 25% (1,250pt) で追加し、実質 3,750円 になることを確認
+    await user.clear(pointsInput);
+    await user.type(pointsInput, '25');
+    await user.click(screen.getByRole('button', { name: 'カートに追加' }));
+
+    const summaryPanel = screen.getByRole('heading', { name: /お見積り合計/ }).closest('.summary-panel');
+    expect(summaryPanel.querySelector('.summary-total')).toHaveTextContent(/3,750/);
   });
 
   it('prompts confirmation before overwriting existing cart from shared URL', async () => {

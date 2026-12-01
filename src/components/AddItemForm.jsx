@@ -280,8 +280,10 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
                 step={pointsMode === 'percent' ? '0.5' : '1'}
                 placeholder="0"
               />
-              {pointsMode === 'percent' && parsedPrice > 0 && (
-                <span className="points-preview">= {computedPoints.toLocaleString()}pt</span>
+              {pointsMode === 'percent' && (
+                <span className="points-preview">
+                  {parsedPrice > 0 ? `= ${computedPoints.toLocaleString()}pt` : ''}（入力時点の金額でpt換算）
+                </span>
               )}
             </div>
           </div>

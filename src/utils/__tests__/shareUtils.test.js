@@ -29,6 +29,32 @@ describe('shareUtils', () => {
     expect(decoded.items[0].points).toBe(130);
     expect(decoded.items[0].included).toBe(false);
     expect(decoded.items[0].siteInfo.siteName).toBe('Amazon');
+    expect(decoded.target).toBe('cart');
+  });
+
+  it('roundtrips compare list with target: compare and strips budget', async () => {
+    const encoded = await encodeShareData({
+      target: 'compare',
+      budget: 50000,
+      items: [
+        {
+          title: '比較商品A',
+          price: 8000,
+          quantity: 1,
+          shipping: 500,
+          points: 80,
+          url: 'https://item.rakuten.co.jp/shop/a/',
+          imageUrl: '',
+        },
+      ],
+    });
+
+    const decoded = await decodeShareData(encoded);
+    expect(decoded.target).toBe('compare');
+    expect(decoded.budget).toBeNull();
+    expect(decoded.items).toHaveLength(1);
+    expect(decoded.items[0].title).toBe('比較商品A');
+    expect(decoded.items[0].siteInfo.siteName).toBe('楽天');
   });
 
   it('rejects oversized or malformed share parameters', async () => {

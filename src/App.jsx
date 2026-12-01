@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import './App.css';
 import AddItemForm from './components/AddItemForm';
 import CartList from './components/CartList';
@@ -15,6 +15,27 @@ import { useShare } from './hooks/useShare';
 function App() {
   const [activeTab, setActiveTab] = useState('cart');
   const [toasts, setToasts] = useState([]);
+  const tabRefs = useRef({});
+
+  const TAB_ORDER = ['cart', 'compare', 'saved'];
+
+  const handleTabKeyDown = (e, currentTab) => {
+    const idx = TAB_ORDER.indexOf(currentTab);
+    if (idx === -1) return;
+
+    let nextIdx = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TAB_ORDER.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = TAB_ORDER.length - 1;
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const nextTab = TAB_ORDER[nextIdx];
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
+    }
+  };
 
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -250,86 +271,93 @@ function App() {
         <div className="main-content">
           <div className="tabs" role="tablist" aria-label="表示切替">
             <button
+              ref={(el) => { tabRefs.current.cart = el; }}
               id="tab-cart"
               type="button"
               role="tab"
               aria-selected={activeTab === 'cart'}
               aria-controls="panel-cart"
+              tabIndex={activeTab === 'cart' ? 0 : -1}
               className={`btn tab-btn ${activeTab === 'cart' ? 'btn-primary active' : ''}`}
               onClick={() => setActiveTab('cart')}
+              onKeyDown={(e) => handleTabKeyDown(e, 'cart')}
             >
               <ShoppingCart size={18} aria-hidden="true" /> 現在のカート ({cartItems.length})
             </button>
             <button
+              ref={(el) => { tabRefs.current.compare = el; }}
               id="tab-compare"
               type="button"
               role="tab"
               aria-selected={activeTab === 'compare'}
               aria-controls="panel-compare"
+              tabIndex={activeTab === 'compare' ? 0 : -1}
               className={`btn tab-btn ${activeTab === 'compare' ? 'btn-primary active' : ''}`}
               onClick={() => setActiveTab('compare')}
+              onKeyDown={(e) => handleTabKeyDown(e, 'compare')}
             >
               <SplitSquareHorizontal size={18} aria-hidden="true" /> 比較表 ({compareItems.length})
             </button>
             <button
+              ref={(el) => { tabRefs.current.saved = el; }}
               id="tab-saved"
               type="button"
               role="tab"
               aria-selected={activeTab === 'saved'}
               aria-controls="panel-saved"
+              tabIndex={activeTab === 'saved' ? 0 : -1}
               className={`btn tab-btn ${activeTab === 'saved' ? 'btn-primary active' : ''}`}
               onClick={() => setActiveTab('saved')}
+              onKeyDown={(e) => handleTabKeyDown(e, 'saved')}
             >
               <Archive size={18} aria-hidden="true" /> 保存済みリスト ({savedCarts.length})
             </button>
           </div>
 
-          {activeTab === 'cart' ? (
-            <div id="panel-cart" role="tabpanel" aria-labelledby="tab-cart">
-              <div className="section-header-row">
-                <h2 className="section-title">
-                  <ShoppingCart size={20} aria-hidden="true" /> カート一覧
-                </h2>
-                {cartItems.length > 0 && (
-                  <button type="button" className="btn btn-danger btn-clear-sm" onClick={handleClearCart}>
-                    すべてクリア
-                  </button>
-                )}
-              </div>
-              <CartList
-                items={cartItems}
-                budget={budget}
-                onUpdateBudget={setBudget}
-                onUpdateItem={updateCartItem}
-                onRemove={handleRemoveFromCart}
-                onAddToCompare={handleCopyCartItemToCompare}
-                onSaveCart={handleSaveCart}
-                onLoadSample={handleLoadSample}
-                onShareCart={() => sharePayload(cartItems, budget, 'cart')}
-                onNotify={showToast}
-              />
+          <div id="panel-cart" role="tabpanel" aria-labelledby="tab-cart" hidden={activeTab !== 'cart'}>
+            <div className="section-header-row">
+              <h2 className="section-title">
+                <ShoppingCart size={20} aria-hidden="true" /> カート一覧
+              </h2>
+              {cartItems.length > 0 && (
+                <button type="button" className="btn btn-danger btn-clear-sm" onClick={handleClearCart}>
+                  すべてクリア
+                </button>
+              )}
             </div>
-          ) : activeTab === 'compare' ? (
-            <div id="panel-compare" role="tabpanel" aria-labelledby="tab-compare">
-              <CompareList
-                items={compareItems}
-                onRemove={handleRemoveFromCompare}
-                onClear={handleClearCompare}
-                onAddToCart={handleSendCompareItemToCart}
-                onLoadSample={handleLoadCompareSample}
-                onShareCompare={() => sharePayload(compareItems, null, 'compare')}
-              />
-            </div>
-          ) : (
-            <div id="panel-saved" role="tabpanel" aria-labelledby="tab-saved">
-              <SavedCartsList
-                savedCarts={savedCarts}
-                onRemoveCart={handleRemoveSavedCart}
-                onRestoreCart={handleRestoreCart}
-                onShareSavedCart={(cart) => sharePayload(cart.items, cart.budget ?? null, 'cart')}
-              />
-            </div>
-          )}
+            <CartList
+              items={cartItems}
+              budget={budget}
+              onUpdateBudget={setBudget}
+              onUpdateItem={updateCartItem}
+              onRemove={handleRemoveFromCart}
+              onAddToCompare={handleCopyCartItemToCompare}
+              onSaveCart={handleSaveCart}
+              onLoadSample={handleLoadSample}
+              onShareCart={() => sharePayload(cartItems, budget, 'cart')}
+              onNotify={showToast}
+            />
+          </div>
+
+          <div id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden={activeTab !== 'compare'}>
+            <CompareList
+              items={compareItems}
+              onRemove={handleRemoveFromCompare}
+              onClear={handleClearCompare}
+              onAddToCart={handleSendCompareItemToCart}
+              onLoadSample={handleLoadCompareSample}
+              onShareCompare={() => sharePayload(compareItems, null, 'compare')}
+            />
+          </div>
+
+          <div id="panel-saved" role="tabpanel" aria-labelledby="tab-saved" hidden={activeTab !== 'saved'}>
+            <SavedCartsList
+              savedCarts={savedCarts}
+              onRemoveCart={handleRemoveSavedCart}
+              onRestoreCart={handleRestoreCart}
+              onShareSavedCart={(cart) => sharePayload(cart.items, cart.budget ?? null, 'cart')}
+            />
+          </div>
         </div>
       </main>
       <ConfirmDialog dialog={confirmDialog} onCancel={closeConfirm} />

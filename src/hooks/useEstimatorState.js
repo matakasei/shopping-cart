@@ -17,7 +17,7 @@ export const STORAGE_KEYS = {
   budget: 'multi-cart-budget',
 };
 
-const insertAt = (list, item, index) => {
+export const insertAt = (list, item, index) => {
   if (list.some((existing) => existing.id === item.id)) return list;
   const copy = [...list];
   const clampedIdx = Math.max(0, Math.min(index, copy.length));

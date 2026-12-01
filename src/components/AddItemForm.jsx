@@ -50,6 +50,8 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
       if (!result.data.title) {
         setFetchNoticeMessage('商品名を自動取得できなかったため、手動で入力してください。');
       }
+    } else if (result.reason === 'rate_limit') {
+      setFetchNoticeMessage('情報取得サービスの利用上限に達しました。手動で入力して追加できます。');
     } else if (result.reason === 'timeout') {
       setFetchNoticeMessage('情報取得がタイムアウトしました。手動で入力して追加できます。');
     } else if (result.reason === 'http_error' || result.reason === 'network_error') {

@@ -26,22 +26,41 @@ const SITE_DEFINITIONS = [
 ];
 
 /**
- * http / https の安全なURLのみ許可し、それ以外は空文字を返す
+ * Amazon の長いトラッキング付きURLを `/dp/ASIN` 形式に正規化する
  */
-export const sanitizeHttpUrl = (urlStr) => {
+export const normalizeProductUrl = (urlStr) => {
   if (typeof urlStr !== 'string') return '';
   const trimmed = urlStr.trim();
-  if (!trimmed || trimmed.length > MAX_URL_LENGTH) return '';
+  if (!trimmed) return '';
 
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return '';
     }
+
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    const isAmazon = ['amazon.co.jp', 'amazon.com'].some((d) => isDomainMatch(host, d));
+    if (isAmazon) {
+      const match = parsed.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})/i);
+      if (match) {
+        return `${parsed.protocol}//${parsed.hostname}/dp/${match[1].toUpperCase()}`;
+      }
+    }
+
     return parsed.href;
   } catch {
     return '';
   }
+};
+
+/**
+ * http / https の安全なURLのみ許可し、それ以外は空文字を返す
+ */
+export const sanitizeHttpUrl = (urlStr) => {
+  const normalized = normalizeProductUrl(urlStr);
+  if (!normalized || normalized.length > MAX_URL_LENGTH) return '';
+  return normalized;
 };
 
 /**
@@ -100,7 +119,7 @@ export const parseUrl = (urlStr) => {
 /**
  * Microlink APIを利用してタイトルと画像を取得する（タイムアウト・HTTPエラー対応）
  */
-export const fetchUrlInfo = async (urlStr, { timeoutMs = 6000, fetchImpl = fetch } = {}) => {
+export const fetchUrlInfo = async (urlStr, { timeoutMs = 12000, fetchImpl = fetch } = {}) => {
   const safeUrl = sanitizeHttpUrl(urlStr);
   if (!safeUrl) {
     return { ok: false, reason: 'invalid_url', data: null };
@@ -116,7 +135,7 @@ export const fetchUrlInfo = async (urlStr, { timeoutMs = 6000, fetchImpl = fetch
     if (!response.ok) {
       return {
         ok: false,
-        reason: 'http_error',
+        reason: response.status === 429 ? 'rate_limit' : 'http_error',
         status: response.status,
         data: null,
       };

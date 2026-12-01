@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { parseUrl, sanitizeHttpUrl, isDomainMatch, fetchUrlInfo } from '../urlParser';
+import { parseUrl, sanitizeHttpUrl, normalizeProductUrl, isDomainMatch, fetchUrlInfo } from '../urlParser';
 
 describe('urlParser', () => {
   it('allows only http and https protocols', () => {
@@ -25,7 +25,17 @@ describe('urlParser', () => {
     expect(parseUrl('javascript:alert(1)').siteName).toBe('手動入力');
   });
 
-  it('handles fetchUrlInfo success, HTTP error, and timeout', async () => {
+  it('normalizes long Amazon URLs to /dp/ASIN format', () => {
+    const longUrl =
+      'https://www.amazon.co.jp/Some-Product-Name/dp/b09test123/ref=sr_1_1?' + 'a=1&'.repeat(600);
+    expect(normalizeProductUrl(longUrl)).toBe('https://www.amazon.co.jp/dp/B09TEST123');
+    expect(sanitizeHttpUrl(longUrl)).toBe('https://www.amazon.co.jp/dp/B09TEST123');
+    expect(
+      normalizeProductUrl('https://www.amazon.com/gp/product/B012345678?ie=UTF8')
+    ).toBe('https://www.amazon.com/dp/B012345678');
+  });
+
+  it('handles fetchUrlInfo success, HTTP error, rate limit, and timeout', async () => {
     const okFetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -47,6 +57,11 @@ describe('urlParser', () => {
     expect(httpErrResult.ok).toBe(false);
     expect(httpErrResult.reason).toBe('http_error');
     expect(httpErrResult.status).toBe(503);
+
+    const rateLimitFetch = vi.fn().mockResolvedValue({ ok: false, status: 429 });
+    const rateLimitResult = await fetchUrlInfo('https://example.com/p', { fetchImpl: rateLimitFetch });
+    expect(rateLimitResult.ok).toBe(false);
+    expect(rateLimitResult.reason).toBe('rate_limit');
 
     const abortFetch = vi.fn().mockImplementation((_, { signal }) =>
       new Promise((__, reject) => {

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { ExternalLink, Trash2, SplitSquareHorizontal, Minus, Plus, Edit2, Check, Truck, Coins } from 'lucide-react';
 import { formatJPY, getItemBreakdown } from '../utils/cartUtils';
 import { sanitizeHttpUrl } from '../utils/urlParser';
+import { LIMITS } from '../utils/storageUtils';
 import './CartItem.css';
 
-const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView }) => {
+const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare }) => {
   const { title, imageUrl, url, siteInfo } = item;
   const safeUrl = sanitizeHttpUrl(url);
   const safeImageUrl = sanitizeHttpUrl(imageUrl);
@@ -14,10 +15,14 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
 
   const [editingField, setEditingField] = useState(null); // 'title' | 'price' | 'shipping' | 'points' | null
   const [editValue, setEditValue] = useState('');
+  const [pointsUnit, setPointsUnit] = useState('pt'); // 'pt' | 'percent'
 
   const startEditing = (field, currentVal) => {
-    if (isBookmarkView || !onUpdateItem) return;
+    if (!onUpdateItem) return;
     setEditingField(field);
+    if (field === 'points') {
+      setPointsUnit('pt');
+    }
     setEditValue(String(currentVal));
   };
 
@@ -25,7 +30,7 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
     if (!editingField || !onUpdateItem) return;
 
     if (editingField === 'title') {
-      const trimmed = editValue.trim();
+      const trimmed = editValue.trim().slice(0, LIMITS.MAX_TITLE_LENGTH);
       if (trimmed) {
         onUpdateItem(item.id, { title: trimmed });
       }
@@ -33,9 +38,24 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
       return;
     }
 
+    if (editingField === 'points' && pointsUnit === 'percent') {
+      const rate = parseFloat(editValue);
+      if (!Number.isNaN(rate) && rate >= 0) {
+        const clampedRate = Math.min(100, rate);
+        const computed = Math.min(
+          LIMITS.MAX_PRICE,
+          Math.round((price * quantity * clampedRate) / 100)
+        );
+        onUpdateItem(item.id, { points: computed });
+      }
+      setEditingField(null);
+      return;
+    }
+
     const numeric = parseInt(editValue, 10);
     if (!Number.isNaN(numeric) && numeric >= 0) {
-      onUpdateItem(item.id, { [editingField]: numeric });
+      const clamped = Math.min(LIMITS.MAX_PRICE, numeric);
+      onUpdateItem(item.id, { [editingField]: clamped });
     }
     setEditingField(null);
   };
@@ -52,11 +72,15 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
 
   return (
     <div className={`glass-panel cart-item ${!isIncluded ? 'is-paused' : ''}`}>
-      {!isBookmarkView && onUpdateItem && (
-        <label className="cart-item-include-toggle" title={isIncluded ? '見積もりに含める（クリックで保留）' : '保留中（クリックで見積もりに戻す）'}>
+      {onUpdateItem && (
+        <label
+          className="cart-item-include-toggle"
+          title={isIncluded ? '見積もりに含める（クリックで保留）' : '保留中（クリックで見積もりに戻す）'}
+        >
           <input
             type="checkbox"
             checked={isIncluded}
+            aria-label={`${title}を見積もりに含める`}
             onChange={() => onUpdateItem(item.id, { included: !isIncluded })}
           />
         </label>
@@ -91,6 +115,7 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
               type="text"
               className="title-input"
               value={editValue}
+              maxLength={LIMITS.MAX_TITLE_LENGTH}
               onChange={(e) => setEditValue(e.target.value)}
               onKeyDown={handleEditKeyDown}
               onBlur={commitEdit}
@@ -108,7 +133,7 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
         ) : (
           <div className="cart-item-title-row">
             <h3 className="cart-item-title" title={title}>{title}</h3>
-            {!isBookmarkView && onUpdateItem && (
+            {onUpdateItem && (
               <button
                 className="btn-icon tiny edit-inline-btn"
                 onClick={() => startEditing('title', title)}
@@ -134,6 +159,7 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
                 onBlur={commitEdit}
                 autoFocus
                 min="0"
+                max={LIMITS.MAX_PRICE}
               />
               <button
                 className="btn-icon small success"
@@ -148,11 +174,12 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
             <div className="cart-item-price-row">
               <div className="cart-item-price">
                 {formatJPY(price)}
-                {!isBookmarkView && onUpdateItem && (
+                {onUpdateItem && (
                   <button
                     className="btn-icon tiny edit-inline-btn"
                     onClick={() => startEditing('price', price)}
                     title="本体価格を編集"
+                    aria-label="本体価格を編集"
                   >
                     <Edit2 size={12} />
                   </button>
@@ -181,6 +208,7 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
                 onBlur={commitEdit}
                 autoFocus
                 min="0"
+                max={LIMITS.MAX_PRICE}
               />
               <button
                 className="btn-icon tiny success"
@@ -206,7 +234,19 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
           {editingField === 'points' ? (
             <div className="modifier-edit-chip">
               <Coins size={12} />
-              <span>還元</span>
+              <button
+                type="button"
+                className="modifier-unit-btn"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const next = pointsUnit === 'pt' ? 'percent' : 'pt';
+                  setPointsUnit(next);
+                  setEditValue('0');
+                }}
+                title="pt / % を切り替え"
+              >
+                {pointsUnit === 'pt' ? 'pt' : '%'}
+              </button>
               <input
                 type="number"
                 className="modifier-input"
@@ -216,8 +256,9 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
                 onBlur={commitEdit}
                 autoFocus
                 min="0"
+                max={pointsUnit === 'percent' ? 100 : LIMITS.MAX_PRICE}
+                step={pointsUnit === 'percent' ? '0.5' : '1'}
               />
-              <span>pt</span>
               <button
                 className="btn-icon tiny success"
                 onMouseDown={(e) => e.preventDefault()}
@@ -241,29 +282,30 @@ const CartItem = ({ item, onUpdateItem, onRemove, onAddToCompare, isBookmarkView
         </div>
 
         <div className="cart-item-actions">
-          {!isBookmarkView && (
-            <div className="quantity-control">
-              <button
-                className="btn-icon small"
-                onClick={() => onUpdateItem(item.id, { quantity: Math.max(1, quantity - 1) })}
-                disabled={quantity <= 1}
-                aria-label="数量を減らす"
-              >
-                <Minus size={14} />
-              </button>
-              <span className="quantity">{quantity}</span>
-              <button
-                className="btn-icon small"
-                onClick={() => onUpdateItem(item.id, { quantity: quantity + 1 })}
-                aria-label="数量を増やす"
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-          )}
+          <div className="quantity-control">
+            <button
+              className="btn-icon small"
+              onClick={() => onUpdateItem(item.id, { quantity: Math.max(1, quantity - 1) })}
+              disabled={quantity <= 1}
+              aria-label="数量を減らす"
+            >
+              <Minus size={14} />
+            </button>
+            <span className="quantity">{quantity}</span>
+            <button
+              className="btn-icon small"
+              onClick={() =>
+                onUpdateItem(item.id, { quantity: Math.min(LIMITS.MAX_QUANTITY, quantity + 1) })
+              }
+              disabled={quantity >= LIMITS.MAX_QUANTITY}
+              aria-label="数量を増やす"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
 
           <div className="action-buttons">
-            {!isBookmarkView && onAddToCompare && (
+            {onAddToCompare && (
               <button
                 className="btn-icon"
                 onClick={() => onAddToCompare(item)}

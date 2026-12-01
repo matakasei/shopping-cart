@@ -6,13 +6,16 @@ import {
   ArrowUpDown,
   ShoppingCart,
   Sparkles,
+  Share2,
+  Check,
 } from 'lucide-react';
 import { formatJPY, getItemBreakdown } from '../utils/cartUtils';
 import { sanitizeHttpUrl } from '../utils/urlParser';
 import './CompareList.css';
 
-const CompareList = ({ items, onRemove, onClear, onAddToCart, onLoadSample }) => {
+const CompareList = ({ items, onRemove, onClear, onAddToCart, onLoadSample, onShareCompare }) => {
   const [sortByCheapest, setSortByCheapest] = useState(true);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const targetItems = useMemo(() => {
     const withBreakdown = items.map((item) => ({
@@ -27,6 +30,15 @@ const CompareList = ({ items, onRemove, onClear, onAddToCart, onLoadSample }) =>
     }
     return withBreakdown;
   }, [items, sortByCheapest]);
+
+  const handleShareClick = async () => {
+    if (!onShareCompare) return;
+    const ok = await onShareCompare();
+    if (ok) {
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2500);
+    }
+  };
 
   if (items.length === 0) {
     return (
@@ -68,6 +80,16 @@ const CompareList = ({ items, onRemove, onClear, onAddToCart, onLoadSample }) =>
               <ArrowUpDown size={14} />
               {sortByCheapest ? '実質価格が安い順' : '追加順'}
             </button>
+            {onShareCompare && (
+              <button
+                type="button"
+                className={`btn btn-share ${shareCopied ? 'copied' : ''}`}
+                onClick={handleShareClick}
+              >
+                {shareCopied ? <Check size={15} /> : <Share2 size={15} />}
+                {shareCopied ? 'コピー済み' : '共有'}
+              </button>
+            )}
             {onClear && (
               <button
                 type="button"
@@ -85,20 +107,23 @@ const CompareList = ({ items, onRemove, onClear, onAddToCart, onLoadSample }) =>
             <thead>
               <tr>
                 <th className="spec-label-col"></th>
-                {targetItems.map(({ item }) => (
-                  <th key={item.id} className="spec-product-col">
-                    <div className="spec-image-container">
-                      {item.imageUrl ? (
-                        <img src={item.imageUrl} alt={item.title} />
-                      ) : (
-                        <div className="no-image-small">{item.siteInfo.logoText}</div>
-                      )}
-                    </div>
-                    <div className="spec-title" title={item.title}>
-                      {item.title}
-                    </div>
-                  </th>
-                ))}
+                {targetItems.map(({ item }) => {
+                  const safeImageUrl = sanitizeHttpUrl(item.imageUrl);
+                  return (
+                    <th key={item.id} className="spec-product-col">
+                      <div className="spec-image-container">
+                        {safeImageUrl ? (
+                          <img src={safeImageUrl} alt={item.title} />
+                        ) : (
+                          <div className="no-image-small">{item.siteInfo.logoText}</div>
+                        )}
+                      </div>
+                      <div className="spec-title" title={item.title}>
+                        {item.title}
+                      </div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>

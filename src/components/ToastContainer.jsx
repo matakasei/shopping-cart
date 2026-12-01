@@ -18,6 +18,18 @@ const ToastContainer = ({ toasts, onDismiss }) => {
           <div key={toast.id} className={`toast-item toast-${toast.type || 'info'}`}>
             <Icon size={18} className="toast-icon" />
             <span className="toast-message">{toast.message}</span>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                className="toast-action-btn"
+                onClick={() => {
+                  toast.onAction();
+                  onDismiss(toast.id);
+                }}
+              >
+                {toast.actionLabel}
+              </button>
+            )}
             <button
               type="button"
               className="toast-close"

@@ -17,8 +17,16 @@ export const STORAGE_KEYS = {
   budget: 'multi-cart-budget',
 };
 
+const insertAt = (list, item, index) => {
+  if (list.some((existing) => existing.id === item.id)) return list;
+  const copy = [...list];
+  const clampedIdx = Math.max(0, Math.min(index, copy.length));
+  copy.splice(clampedIdx, 0, item);
+  return copy.slice(0, LIMITS.MAX_ITEMS);
+};
+
 /**
- * カート・比較表・保存済みリスト・目標予算の状態管理と localStorage 同期を担うカスタムフック
+ * カート・比較表・保存済みリスト・目標予算の状態管理と localStorage 同期（複数タブ同期含む）を担うカスタムフック
  */
 export const useEstimatorState = (onNotify) => {
   const [cartItems, setCartItems] = useState(() =>
@@ -68,6 +76,28 @@ export const useEstimatorState = (onNotify) => {
     persist(STORAGE_KEYS.budget, budget && budget > 0 ? String(budget) : null);
   }, [budget, persist]);
 
+  // 他タブからの localStorage 変更を同期
+  useEffect(() => {
+    const handleStorage = (e) => {
+      if (!e.key) return;
+      try {
+        if (e.key === STORAGE_KEYS.items) {
+          setCartItems(e.newValue ? validateCartItems(JSON.parse(e.newValue)) : []);
+        } else if (e.key === STORAGE_KEYS.compare) {
+          setCompareItems(e.newValue ? validateCartItems(JSON.parse(e.newValue)) : []);
+        } else if (e.key === STORAGE_KEYS.saved) {
+          setSavedCarts(e.newValue ? validateSavedCarts(JSON.parse(e.newValue)) : []);
+        } else if (e.key === STORAGE_KEYS.budget) {
+          setBudgetState(validateBudget(e.newValue));
+        }
+      } catch {
+        // 他タブの壊れたデータは無視
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   const setBudget = useCallback((nextBudget) => {
     setBudgetState(validateBudget(nextBudget));
   }, []);
@@ -90,8 +120,19 @@ export const useEstimatorState = (onNotify) => {
     );
   }, []);
 
-  const removeCartItem = useCallback((id) => {
-    setCartItems((prev) => prev.filter((item) => item.id !== id));
+  const removeCartItem = useCallback(
+    (id) => {
+      const index = cartItems.findIndex((item) => item.id === id);
+      if (index === -1) return null;
+      const removed = cartItems[index];
+      setCartItems((prev) => prev.filter((item) => item.id !== id));
+      return { item: removed, index };
+    },
+    [cartItems]
+  );
+
+  const restoreCartItemAt = useCallback((item, index = 0) => {
+    setCartItems((prev) => insertAt(prev, item, index));
   }, []);
 
   const clearCart = useCallback(() => {
@@ -115,8 +156,19 @@ export const useEstimatorState = (onNotify) => {
     [compareItems.length, onNotify]
   );
 
-  const removeCompareItem = useCallback((id) => {
-    setCompareItems((prev) => prev.filter((item) => item.id !== id));
+  const removeCompareItem = useCallback(
+    (id) => {
+      const index = compareItems.findIndex((item) => item.id === id);
+      if (index === -1) return null;
+      const removed = compareItems[index];
+      setCompareItems((prev) => prev.filter((item) => item.id !== id));
+      return { item: removed, index };
+    },
+    [compareItems]
+  );
+
+  const restoreCompareItemAt = useCallback((item, index = 0) => {
+    setCompareItems((prev) => insertAt(prev, item, index));
   }, []);
 
   const clearCompare = useCallback(() => {
@@ -167,6 +219,10 @@ export const useEstimatorState = (onNotify) => {
     }
   }, []);
 
+  const replaceCompareFromShare = useCallback((items) => {
+    setCompareItems(validateCartItems(items));
+  }, []);
+
   return {
     cartItems,
     compareItems,
@@ -176,15 +232,18 @@ export const useEstimatorState = (onNotify) => {
     addCartItem,
     updateCartItem,
     removeCartItem,
+    restoreCartItemAt,
     clearCart,
     loadSampleCart,
     addCompareItem,
     removeCompareItem,
+    restoreCompareItemAt,
     clearCompare,
     loadSampleCompare,
     saveCurrentCart,
     removeSavedCart,
     restoreSavedCart,
     replaceCartFromShare,
+    replaceCompareFromShare,
   };
 };

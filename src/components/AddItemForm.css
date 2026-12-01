@@ -65,6 +65,42 @@
   padding: 0.6rem 0.65rem;
 }
 
+.points-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.points-mode-toggle {
+  display: inline-flex;
+  border: 1px solid var(--color-border-glass);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.mode-btn {
+  border: none;
+  background: transparent;
+  padding: 0.1rem 0.38rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.mode-btn.active {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.points-preview {
+  font-size: 0.72rem;
+  color: #047857;
+  font-weight: 600;
+}
+
 .input-group {
   display: flex;
   gap: 1rem;

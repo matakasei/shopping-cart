@@ -140,7 +140,6 @@ export const fetchUrlInfo = async (urlStr, { timeoutMs = 6000, fetchImpl = fetch
         title,
         image,
         description,
-        price: '',
       },
     };
   } catch (error) {

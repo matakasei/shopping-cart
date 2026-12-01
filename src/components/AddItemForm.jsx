@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, Link2, Loader2, Info, PenLine } from 'lucide-react';
 import { parseUrl, fetchUrlInfo, sanitizeHttpUrl } from '../utils/urlParser';
+import { LIMITS } from '../utils/storageUtils';
 import { v4 as uuidv4 } from 'uuid';
 import './AddItemForm.css';
 
@@ -17,12 +18,12 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
   const [showManualForm, setShowManualForm] = useState(false);
   const [fetchNoticeMessage, setFetchNoticeMessage] = useState('');
 
-  // フォームのステート
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [shipping, setShipping] = useState('0');
   const [points, setPoints] = useState('0');
+  const [pointsMode, setPointsMode] = useState('pt'); // 'pt' | 'percent'
   const [imageUrl, setImageUrl] = useState('');
   const [siteInfo, setSiteInfo] = useState(null);
 
@@ -46,9 +47,6 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
     if (result.data && (result.data.title || result.data.image)) {
       setTitle(result.data.title || '');
       setImageUrl(result.data.image || '');
-      if (result.data.price) {
-        setPrice(result.data.price);
-      }
       if (!result.data.title) {
         setFetchNoticeMessage('商品名を自動取得できなかったため、手動で入力してください。');
       }
@@ -78,28 +76,42 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
     setQuantity('1');
     setShipping('0');
     setPoints('0');
+    setPointsMode('pt');
     setImageUrl('');
     setSiteInfo(null);
     setFetchNoticeMessage('');
     setShowManualForm(false);
   };
 
+  const parsedPrice = Math.min(LIMITS.MAX_PRICE, Math.max(0, parseInt(price, 10) || 0));
+  const parsedQty = Math.min(LIMITS.MAX_QUANTITY, Math.max(1, parseInt(quantity, 10) || 1));
+  const rawPointsInput = Math.max(0, parseFloat(points) || 0);
+  const computedPoints =
+    pointsMode === 'percent'
+      ? Math.min(LIMITS.MAX_PRICE, Math.round((parsedPrice * parsedQty * Math.min(100, rawPointsInput)) / 100))
+      : Math.min(LIMITS.MAX_PRICE, Math.round(rawPointsInput));
+
   const buildItem = () => {
-    if (!title.trim() || price === '') {
+    const trimmedTitle = title.trim().slice(0, LIMITS.MAX_TITLE_LENGTH);
+    if (!trimmedTitle || price === '') {
       onNotify?.('商品名と価格を入力してください', 'error');
       return null;
     }
 
+    const safeUrl = sanitizeHttpUrl(url);
+    const safeImageUrl = sanitizeHttpUrl(imageUrl);
+
     return {
       id: uuidv4(),
-      url: url.trim(),
-      title: title.trim(),
-      price: Math.max(0, parseInt(price, 10) || 0),
-      quantity: Math.max(1, parseInt(quantity, 10) || 1),
-      shipping: Math.max(0, parseInt(shipping, 10) || 0),
-      points: Math.max(0, parseInt(points, 10) || 0),
-      imageUrl: imageUrl.trim(),
-      siteInfo: siteInfo || (url.trim() ? parseUrl(url.trim()) : DEFAULT_MANUAL_SITE),
+      url: safeUrl,
+      title: trimmedTitle,
+      price: parsedPrice,
+      quantity: parsedQty,
+      shipping: Math.min(LIMITS.MAX_PRICE, Math.max(0, parseInt(shipping, 10) || 0)),
+      points: computedPoints,
+      imageUrl: safeImageUrl,
+      siteInfo: siteInfo || (safeUrl ? parseUrl(safeUrl) : DEFAULT_MANUAL_SITE),
+      included: true,
       addedAt: Date.now(),
     };
   };
@@ -120,6 +132,8 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
     e.preventDefault();
     handleSubmitTo(defaultTarget);
   };
+
+  const safePreviewImageUrl = sanitizeHttpUrl(imageUrl);
 
   return (
     <div className="glass-panel form-container">
@@ -175,25 +189,29 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
           )}
 
           <div className="form-group">
-            <label>商品名 <span className="required">*</span></label>
+            <label htmlFor="add-item-title">商品名 <span className="required">*</span></label>
             <input
+              id="add-item-title"
               type="text"
               className="input-field"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              maxLength={LIMITS.MAX_TITLE_LENGTH}
               placeholder="例: ワイヤレスイヤホン"
               required
             />
           </div>
 
           <div className="form-group">
-            <label>本体価格 (円) <span className="required">*</span></label>
+            <label htmlFor="add-item-price">本体価格 (円) <span className="required">*</span></label>
             <input
+              id="add-item-price"
               type="number"
               className="input-field"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               min="0"
+              max={LIMITS.MAX_PRICE}
               required
               placeholder="例: 1500"
             />
@@ -201,42 +219,77 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
 
           <div className="form-row-3">
             <div className="form-group">
-              <label>数量</label>
+              <label htmlFor="add-item-qty">数量</label>
               <input
+                id="add-item-qty"
                 type="number"
                 className="input-field"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 min="1"
+                max={LIMITS.MAX_QUANTITY}
               />
             </div>
             <div className="form-group">
-              <label>送料 (円)</label>
+              <label htmlFor="add-item-shipping">送料 (円)</label>
               <input
+                id="add-item-shipping"
                 type="number"
                 className="input-field"
                 value={shipping}
                 onChange={(e) => setShipping(e.target.value)}
                 min="0"
+                max={LIMITS.MAX_PRICE}
                 placeholder="0"
               />
             </div>
             <div className="form-group">
-              <label>ポイント (pt)</label>
+              <div className="points-label-row">
+                <label htmlFor="add-item-points">ポイント</label>
+                <div className="points-mode-toggle" role="group" aria-label="ポイント入力単位">
+                  <button
+                    type="button"
+                    className={`mode-btn ${pointsMode === 'pt' ? 'active' : ''}`}
+                    onClick={() => {
+                      setPointsMode('pt');
+                      setPoints('0');
+                    }}
+                  >
+                    pt
+                  </button>
+                  <button
+                    type="button"
+                    className={`mode-btn ${pointsMode === 'percent' ? 'active' : ''}`}
+                    onClick={() => {
+                      setPointsMode('percent');
+                      setPoints('0');
+                    }}
+                  >
+                    %
+                  </button>
+                </div>
+              </div>
               <input
+                id="add-item-points"
                 type="number"
                 className="input-field"
                 value={points}
                 onChange={(e) => setPoints(e.target.value)}
                 min="0"
+                max={pointsMode === 'percent' ? 100 : LIMITS.MAX_PRICE}
+                step={pointsMode === 'percent' ? '0.5' : '1'}
                 placeholder="0"
               />
+              {pointsMode === 'percent' && parsedPrice > 0 && (
+                <span className="points-preview">= {computedPoints.toLocaleString()}pt</span>
+              )}
             </div>
           </div>
 
           <div className="form-group">
-            <label>画像URL (任意)</label>
+            <label htmlFor="add-item-image">画像URL (任意)</label>
             <input
+              id="add-item-image"
               type="url"
               className="input-field"
               value={imageUrl}
@@ -245,9 +298,9 @@ const AddItemForm = ({ onAdd, onAddToCompare, defaultTarget = 'cart', onNotify }
             />
           </div>
 
-          {imageUrl && (
+          {safePreviewImageUrl && (
             <div className="image-preview">
-              <img src={imageUrl} alt="Preview" onError={(e) => { e.target.style.display = 'none'; }} />
+              <img src={safePreviewImageUrl} alt="Preview" onError={(e) => { e.target.style.display = 'none'; }} />
             </div>
           )}
 

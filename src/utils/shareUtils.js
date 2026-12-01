@@ -57,14 +57,15 @@ const runStreamTransform = async (bytes, stream, maxOutputBytes = SHARE_LIMITS.M
 };
 
 /**
- * カート内容と目標予算を圧縮してURLパラメータ用文字列にエンコードする
+ * カートまたは比較表の内容と目標予算を圧縮してURLパラメータ用文字列にエンコードする
  */
-export const encodeShareData = async ({ items, budget }) => {
+export const encodeShareData = async ({ items, budget = null, target = 'cart' }) => {
   const validItems = validateCartItems(items);
-  const validBudget = validateBudget(budget);
+  const validBudget = target === 'compare' ? null : validateBudget(budget);
 
   const payload = {
     v: 1,
+    t: target === 'compare' ? 'compare' : 'cart',
     b: validBudget,
     i: validItems.map((item) => ({
       t: item.title,
@@ -153,6 +154,7 @@ export const decodeShareData = async (encoded) => {
 
   const items = validateCartItems(rawItems);
   const budget = validateBudget(parsed.b);
+  const target = parsed.t === 'compare' ? 'compare' : 'cart';
 
-  return { items, budget };
+  return { items, budget, target };
 };
